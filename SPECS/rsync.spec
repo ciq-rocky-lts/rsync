@@ -1,25 +1,23 @@
 %global _hardened_build 1
-
-%define isprerelease 0
 %define _lto_cflags %{nil}
-
-%if %isprerelease
-%define prerelease pre1
-%endif
 
 Summary: A program for synchronizing files over a network
 Name: rsync
-Version: 3.2.5
-Release:        3.1%{?dist}
+Version: 3.2.7
+Release: 4.1%{?dist}
 URL: https://rsync.samba.org/
 
-Source0: https://download.samba.org/pub/rsync/src/rsync-%{version}%{?prerelease}.tar.gz
-Source1: https://download.samba.org/pub/rsync/src/rsync-patches-%{version}%{?prerelease}.tar.gz
+Source0: https://download.samba.org/pub/rsync/src/rsync-%{version}.tar.gz
+Source1: https://download.samba.org/pub/rsync/src/rsync-patches-%{version}.tar.gz
 Source2: rsyncd.socket
 Source3: rsyncd.service
 Source4: rsyncd.conf
 Source5: rsyncd.sysconfig
 Source6: rsyncd@.service
+# This is a set of patches that was provided by the Upstream in a private repo
+# and it includes all the security patches from the latest versions already
+# backported to our older version.
+Source7: rsync-3.2.7-security-patches.tar.gz
 
 BuildRequires: make
 BuildRequires: gcc
@@ -32,42 +30,37 @@ BuildRequires: systemd
 BuildRequires: lz4-devel
 BuildRequires: openssl-devel
 BuildRequires: libzstd-devel
+BuildRequires: git-core
+BuildRequires: automake
+BuildRequires: python3
 #Added virtual provide for zlib due to https://fedoraproject.org/wiki/Bundled_Libraries?rd=Packaging:Bundled_Libraries
 Provides: bundled(zlib) = 1.2.8
 License: GPLv3+
 
 #Added due to rhbz#1873975 - default-acls test fail on s390x due to libacl
-Patch1: rsync-3.2.2-runtests.patch
+Patch1:  rsync-3.2.2-runtests.patch
 #commonmark would be needed to generate manpage, so we simply copy it
-Patch2: rsync-3.2.5-rrsync-man.patch
-#A couple of fixes for the new filtering code
-Patch3: rsync-3.2.3-filtering-rules.patch
-Patch4: rsync-3.2.5-cve-2024-12085.patch
-Patch5: rsync-3.2.5-cve-2024-12087.patch
-Patch6: rsync-3.2.5-cve-2024-12088.patch
-Patch7: rsync-3.2.5-cve-2024-12747.patch
+Patch2:  rsync-3.2.5-rrsync-man.patch
 # This is here for RHEL9 lifetime to avoid changes in defaults.
 # From RHEL10 this will have to be documented as a different
 # behaviour for compression.
-Patch8: rsync-3.2.5-default-compression.patch
-# CVE-2026-43620 — upstream backport
-Patch9: rsync-3.2.5-cve-2026-43620.patch
-# CVE-2026-45232 — upstream backport
-Patch10: rsync-3.2.5-cve-2026-45232.patch
-# CVE-2026-43617 — upstream backport
-Patch11: rsync-3.2.5-cve-2026-43617.patch
-# CVE-2026-43618 — upstream backport
-Patch12: rsync-3.2.5-cve-2026-43618.patch
-# CVE-2025-10158 — upstream backport
-Patch13: rsync-3.2.5-cve-2025-10158.patch
-# CVE-2026-29518 — upstream backport
-Patch14: rsync-3.2.5-cve-2026-29518.patch
-# CVE-2026-43619 — upstream backport
-Patch15: rsync-3.2.5-cve-2026-43619.patch
-# CVE-2024-12086 — upstream backport
-Patch16: rsync-3.2.5-cve-2024-12086.patch
-# CVE-2026-41035 — upstream rsync bb0a8118 (2-line fix, clean apply)
-Patch17: rsync-3.2.5-cve-2026-41035.patch
+Patch8:  rsync-3.2.5-default-compression.patch
+Patch9:  rsync-3.2.7-ssh-askpass.patch
+# adding a fix for the following issues as well so that rsync is able to
+# access legit directories such as /var/log and /var/run
+# https://github.com/RsyncProject/rsync/issues/1064
+Patch10: rsync-3.2.7-o_path-dir-traversal.patch
+# https://github.com/RsyncProject/rsync/commit/a7404a9a
+# https://github.com/RsyncProject/rsync/commit/0f599d36
+Patch11: rsync-3.2.7-fix-cve-2026-119741.patch
+# Tests for latest backports are written in python3 instead of bash
+# runtests.sh needs to pick up the .py files as well and be able to run those
+Patch12: rsync-3.2.7-runtests-python.patch
+# https://github.com/RsyncProject/rsync/commit/b70a61f3
+Patch13: rsync-3.2.7-max-alloc-overflow.patch
+# CIQ: backport of the rsync 3.5.0 --remove-source-files confinement
+Patch14: rsync-3.2.7-cve-2026-53800.patch
+Patch15: rsync-3.2.7-cve-2026-70459.patch
 
 %description
 Rsync uses a reliable algorithm to bring remote and host files into
@@ -97,33 +90,13 @@ This subpackage provides rrsync script and its manpage. rrsync
 may be used to setup a restricted rsync users via ssh logins.
 
 %prep
-# TAG: for pre versions use
-
-%if %isprerelease
-%setup -q -n rsync-%{version}%{?prerelease}
-%setup -q -b 1 -n rsync-%{version}%{?prerelease}
-%else
-%setup -q
-%setup -q -b 1
-%endif
-
-%patch1 -p1 -b .runtests
-%patch2 -p1 -b .rrsync-man
-%patch3 -p1 -b .filtering-rules
-%patch4 -p1 -b .cve-2024-12085
-%patch5 -p1 -b .cve-2024-12087
-%patch6 -p1 -b .cve-2024-12088
-%patch7 -p1 -b .cve-2024-12747
-%patch8 -p1 -b .default-compression
-%patch9 -p1 -b .cve-2026-43620
-%patch10 -p1 -b .cve-2026-45232
-%patch11 -p1 -b .cve-2026-43617
-%patch12 -p1 -b .cve-2026-43618
-%patch13 -p1 -b .cve-2025-10158
-%patch14 -p1 -b .cve-2026-29518
-%patch15 -p1 -b .cve-2026-43619
-%patch16 -p1 -b .cve-2024-12086
-%patch17 -p1 -b .cve-2026-41035
+%autosetup -S git -N
+tar xf %{SOURCE7}
+git am --keep-non-patch patches/*.patch
+rm -rf patches
+%autopatch
+aclocal -I m4
+./prepare-source build
 
 %build
 %configure --disable-xxhash --with-rrsync
@@ -174,6 +147,64 @@ install -D -m644 %{SOURCE6} $RPM_BUILD_ROOT/%{_unitdir}/rsyncd@.service
 %systemd_postun_with_restart rsyncd.service
 
 %changelog
+* Tue Dec 01 2026 Jeff Uphoff <juphoff@ciq.com> - 3.2.7-4.1
+- Roll forward to Rocky Linux rsync-3.2.7-4.el9_9 (upstream 3.2.7 security
+  backport set), which also fixes CVE-2026-43617, CVE-2026-43619,
+  CVE-2026-43620, CVE-2026-45232, CVE-2026-53786, CVE-2026-53788,
+  CVE-2026-53792, CVE-2026-53796, CVE-2026-53797, CVE-2026-53798,
+  CVE-2026-53799, CVE-2026-53801 and CVE-2026-70462
+- Confine the --remove-source-files re-stat and unlink to the file's parent
+  directory (CVE-2026-53800), backported from rsync 3.5.0
+- Bound parent_ndx by dir_flist->used so a crafted first incremental file
+  list cannot make the daemon read an unset dir_flist entry
+  (CVE-2026-70459), backported from rsync 3.5.0
+
+* Wed Nov 18 2026 Michal Ruprich <mruprich@redhat.com> - 3.2.7-4
+- Bumping due to pipeline errors
+- Resolves: RHEL-279589
+- Resolves: RHEL-300764
+
+* Thu Nov 12 2026 Michal Ruprich <mruprich@redhat.com> - 3.2.7-3
+- rsync stack overflow reporting --max-alloc=SIZE has been exceeded
+- Resolves: RHEL-279589
+
+* Thu Nov 12 2026 Michal Ruprich <mruprich@redhat.com> - 3.2.7-2
+- DoS via crafted checksums during delta transfer (CVE-2026-119741)
+- Making it possible to run new python unit tests
+- Resolves: RHEL-300764
+
+* Mon Oct 26 2026 Michal Ruprich <mruprich@redhat.com> - 3.2.7-1
+- Rebase rsync to version 3.2.7 in RHEL9
+- Resolves: RHEL-245349 - Directory escape via TOCTOU race condition in rrsync (CVE-2026-53783)
+- Resolves: RHEL-247077 - Unauthorized File Access via Symlink Module Root (CVE-2026-53784)
+- Resolves: RHEL-244614 - Arbitrary file write via path traversal in --relative mode (CVE-2026-53785)
+- Resolves: RHEL-255150 - Arbitrary file deletion via malicious file list (CVE-2026-53789)
+- Resolves: RHEL-246100 - Command Injection via Multiple Code Paths (CVE-2026-53790)
+- Resolves: RHEL-246063 - Daemon IP Spoofing via PROXY Protocol Header (CVE-2026-53791)
+- Resolves: RHEL-246513 - Path Confinement Bypass in Chroot Mode (CVE-2026-53793)
+- Resolves: RHEL-246203 - DoS via --max-alloc=0 logic error (CVE-2026-53794)
+- Resolves: RHEL-246175 - Arbitrary file write via --temp-dir or --link-dest options (CVE-2026-53795)
+- Resolves: RHEL-255073 - Arbitrary File Read via Symlink Following (CVE-2026-53802)
+- Resolves: RHEL-244726 - Local Privilege Escalation via Symlink Following (CVE-2026-53803)
+- Resolves: RHEL-246149 - Access Control Bypass via DNS Resolution Failure (CVE-2026-70452)
+- Resolves: RHEL-244794 - DoS via Algorithmic Complexity (CVE-2026-70453)
+- Resolves: RHEL-247293 - TLS Cert Validation Bypass allows interception of encrypted sessions (CVE-2026-70454)
+- Resolves: RHEL-245207 - Heap Out-of-Bounds Write via crafted argument list (CVE-2026-70456)
+- Resolves: RHEL-255118 - Memory corruption via out-of-bounds write in size parsing (CVE-2026-70457)
+- Resolves: RHEL-246865 - Memory corruption via crafted file entries (CVE-2026-70458)
+- Resolves: RHEL-246843 - Path Traversal via --partial-dir/--backup-dir Symlink (CVE-2026-70460)
+- Resolves: RHEL-245324 - Information disclosure and denial of service via crafted files-from entry (CVE-2026-70461)
+- Resolves: RHEL-247133 - Authorization bypass via `auth users` directive parsing (CVE-2026-70463)
+- Resolves: RHEL-246963 - DoS via handshake stall (CVE-2026-70464)
+
+* Tue Jun 23 2026 Michal Ruprich <mruprich@redhat.com> - 3.2.5-9
+- Fix integer overflow in compressed-token decoding (CVE-2026-43618)
+- Resolves: RHEL-174939
+
+* Tue Jun 23 2026 Michal Ruprich <mruprich@redhat.com> - 3.2.5-8
+- Fix TOCTOU symlink race in daemon no-chroot mode (CVE-2026-29518)
+- Resolves: RHEL-174953
+
 * Wed May 20 2026 Jason Rodriguez <jrodriguez@ciq.com> - 3.2.5-3.1
 - Fix CVE-2026-43620
 - Fix CVE-2026-45232
@@ -184,6 +215,18 @@ install -D -m644 %{SOURCE6} $RPM_BUILD_ROOT/%{_unitdir}/rsyncd@.service
 - Fix CVE-2026-43619
 - Fix CVE-2024-12086
 - Fix CVE-2026-41035
+
+* Mon May 11 2026 Michal Ruprich <mruprich@redhat.com> - 3.2.5-7
+- Resolves: RHEL-173468 - CVE-2024-12086 rsync server leaks arbitrary client files
+
+* Mon May 04 2026 Michal Ruprich <mruprich@redhat.com> - 3.2.5-6
+- Resolves: RHEL-169151 - CVE-2026-41035 - Use-after-free vulnerability in extended attribute handling
+
+* Tue Apr 07 2026 Michal Ruprich <mruprich@redhat.com> - 3.2.5-5
+- Resolves: RHEL-152536 - CVE-2025-10158 Out of bounds array access via negative index
+
+* Thu Oct 09 2025 Michal Ruprich <mruprich@redhat.com> - 3.2.5-4
+- Resolves: RHEL-104404 - Do not clear DISPLAY unconditionally
 
 * Wed Feb 05 2025 Michal Ruprich <mruprich@redhat.com> - 3.2.5-3
 - Resolves: RHEL-70265 - Rebase rsync to 3.2.5

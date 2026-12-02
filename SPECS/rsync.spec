@@ -9,7 +9,7 @@
 Summary: A program for synchronizing files over a network
 Name: rsync
 Version: 3.1.3
-Release:        19.1%{?dist}.5
+Release: 30.1%{?dist}
 Group: Applications/Internet
 URL: http://rsync.samba.org/
 
@@ -20,8 +20,14 @@ Source3: rsyncd.service
 Source4: rsyncd.conf
 Source5: rsyncd.sysconfig
 Source6: rsyncd@.service
+# This is a set of patches that was provided by the Upstream in a private repo
+# and it includes all the security patches from the latest version backported
+# to rsync-3.2.7. I used this set of patches to backport all the security
+# commits to rsync-3.1.3
+Source7: rsync-3.1.3-security-patches.tar.gz
 
 BuildRequires: libacl-devel, libattr-devel, autoconf, popt-devel, systemd
+BuildRequires: platform-python
 #Requires: zlib
 #Added virtual provide for zlib due to https://fedoraproject.org/wiki/Bundled_Libraries?rd=Packaging:Bundled_Libraries
 Provides: bundled(zlib) = 1.2.8
@@ -42,30 +48,48 @@ Patch11: rsync-3.1.3-cve-2022-29154.patch
 Patch12: rsync-3.1.3-cve-2022-37434.patch
 Patch13: rsync-3.1.3-filtering-rules.patch
 Patch14: rsync-3.1.3-missing-xattr-filter.patch
-Patch15: rsync-3.1.3-CVE-2024-12085.patch
-Patch16: rsync-3.1.3-CVE-2024-12086.patch
-Patch17: rsync-3.1.3-CVE-2024-12087.patch
-Patch18: rsync-3.1.3-CVE-2024-12088.patch
-Patch19: rsync-3.1.3-CVE-2024-12747.patch
-Patch20: rsync-3.1.3-fix-h-flag.patch
-Patch21: rsync-3.1.3-fix-use-after-free.patch
-Patch22: rsync-CVE-2016-9840.patch
-# CVE-2026-43620 — upstream backport
-Patch23: rsync-3.1.3-cve-2026-43620.patch
-# CVE-2025-10158 — upstream backport
-Patch24: rsync-3.1.3-cve-2025-10158.patch
-# CVE-2026-45232 — upstream backport
-Patch25: rsync-3.1.3-cve-2026-45232.patch
-# CVE-2026-43617 — upstream backport
-Patch26: rsync-3.1.3-cve-2026-43617.patch
-# CVE-2026-43618 — upstream backport
-Patch27: rsync-3.1.3-cve-2026-43618.patch
-# CVE-2026-29518 — upstream backport
-Patch28: rsync-3.1.3-cve-2026-29518.patch
-# CVE-2026-43619 — upstream backport
-Patch29: rsync-3.1.3-cve-2026-43619.patch
-# CVE-2026-41035 — upstream rsync bb0a8118 (2-line fix, clean apply)
-Patch30: rsync-3.1.3-cve-2026-41035.patch
+Patch15: rsync-3.1.3-cve-2024-12085.patch
+Patch16: rsync-3.1.3-cve-2024-12087.patch
+Patch17: rsync-3.1.3-cve-2024-12088.patch
+Patch18: rsync-3.1.3-cve-2024-12747.patch
+# a fix for CVE-2016-9840 in zlib but marked as CVE-2025-4638 for a different component
+Patch19: rsync-3.1.3-cve-2025-4638.patch
+Patch20: rsync-3.1.3-trust-sender.patch
+Patch21: rsync-3.1.3-cve-2025-10158.patch
+# https://github.com/RsyncProject/rsync/commit/bb0a8118
+Patch22: rsync-3.1.3-cve-2026-41035.patch
+# https://github.com/RsyncProject/rsync/commit/1a5ad81a
+# https://github.com/RsyncProject/rsync/commit/99b36291
+# https://github.com/RsyncProject/rsync/commit/72d1cf1c
+# https://github.com/RsyncProject/rsync/commit/61d987c5
+# https://github.com/RsyncProject/rsync/commit/24852cda
+# https://github.com/RsyncProject/rsync/commit/d22b6bc7
+# https://github.com/RsyncProject/rsync/commit/39b3074a
+# https://github.com/RsyncProject/rsync/commit/a277a06b
+Patch23: rsync-3.1.3-fix-cve-2026-29518.patch
+# Backporting a couple of regression fixes
+# https://github.com/RsyncProject/rsync/commit/f6b39cca
+# https://github.com/RsyncProject/rsync/commit/5ce33659
+# https://github.com/RsyncProject/rsync/commit/3526884f
+# https://github.com/RsyncProject/rsync/commit/7192db98
+Patch24: rsync-3.1.3-fix-cve-2026-29518-regressions.patch
+# https://github.com/RsyncProject/rsync/commit/c44c90e9
+Patch25: rsync-3.1.3-fix-cve-2026-43618.patch
+# This is a regression that denies rsync user access to legit paths like
+# /var/run/ or /var/log/
+# https://github.com/RsyncProject/rsync/commit/3b1eb8dd
+# https://github.com/RsyncProject/rsync/commit/240bd9df
+Patch26: rsync-3.1.3-o_path-dir-traversal.patch
+# https://github.com/RsyncProject/rsync/commit/a7404a9a
+Patch27: rsync-3.1.3-fix-cve-2026-119741.patch
+# Tests for latest backports are written in python3 instead of bash
+# runtests.sh needs to pick up the .py files as well and be able to run those
+Patch28: rsync-3.1.3-runtests-python.patch
+# CIQ: backported from rsync 3.5.0
+Patch29: rsync-3.1.3-cve-2026-53800.patch
+Patch30: rsync-3.1.3-cve-2026-70459.patch
+# CIQ: LTS 8.6 kernel-headers lack <linux/openat2.h> (unused include)
+Patch31: rsync-3.1.3-no-openat2-header.patch
 
 %description
 Rsync uses a reliable algorithm to bring remote and host files into
@@ -119,21 +143,32 @@ patch -p1 -i patches/copy-devices.diff
 %patch13 -p1 -b .filtering-rules
 %patch14 -p1 -b .xattr-filter
 %patch15 -p1 -b .cve-2024-12085
-%patch16 -p1 -b .cve-2024-12086
-%patch17 -p1 -b .cve-2024-12087
-%patch18 -p1 -b .cve-2024-12088
-%patch19 -p1 -b .cve-2024-12747
-%patch20 -p1 -b .fix-h-flag
-%patch21 -p1 -b .fix-use-after-free
-%patch22 -p1 -b .cve-2016-9840
-%patch23 -p1 -b .cve-2026-43620
-%patch24 -p1 -b .cve-2025-10158
-%patch25 -p1 -b .cve-2026-45232
-%patch26 -p1 -b .cve-2026-43617
-%patch27 -p1 -b .cve-2026-43618
-%patch28 -p1 -b .cve-2026-29518
-%patch29 -p1 -b .cve-2026-43619
-%patch30 -p1 -b .cve-2026-41035
+%patch16 -p1 -b .cve-2024-12087
+%patch17 -p1 -b .cve-2024-12088
+%patch18 -p1 -b .cve-2024-12747
+%patch19 -p1 -b .cve-2025-4638
+%patch20 -p1 -b .trust-sender
+%patch21 -p1 -b .cve-2025-10158
+%patch22 -p1 -b .cve-2026-41035
+%patch23 -p1 -b .cve-2026-29518
+%patch24 -p1 -b .cve-2026-29518-regressions
+%patch25 -p1 -b .cve-2026-43618
+
+# Applying the security patches on top of the previous patches
+tar xf %{SOURCE7}
+for patchfile in security-patches/*.patch; do
+  patch -p1 -i $patchfile
+done
+rm -rf security-patches
+
+%patch26 -p1 -b .o_path
+%patch27 -p1 -b .cve-2026-119741
+%patch28 -p1 -b .runtests-python
+%patch29 -p1 -b .cve-2026-53800
+%patch30 -p1 -b .cve-2026-70459
+%patch31 -p1 -b .no-openat2-header
+
+./prepare-source build
 
 %build
 %configure
@@ -151,7 +186,7 @@ install -D -m644 %{SOURCE5} $RPM_BUILD_ROOT/%{_sysconfdir}/sysconfig/rsyncd
 install -D -m644 %{SOURCE6} $RPM_BUILD_ROOT/%{_unitdir}/rsyncd@.service
 
 %check
-make check
+PYTHON3=/usr/libexec/platform-python make check
 #scripts in support/* are needed to run upstream tests but after install these should not be executable
 chmod -x support/*
 
@@ -180,6 +215,41 @@ chmod -x support/*
 %systemd_postun_with_restart rsyncd.service
 
 %changelog
+* Wed Dec 02 2026 Jeff Uphoff <juphoff@ciq.com> - 3.1.3-30.1
+- Roll forward to Rocky Linux rsync-3.1.3-30.el8_10 (upstream 3.1.3
+  security backport set), which fixes CVE-2026-53783, CVE-2026-53784,
+  CVE-2026-53785, CVE-2026-53786, CVE-2026-53789, CVE-2026-53790,
+  CVE-2026-53792, CVE-2026-53793, CVE-2026-53795, CVE-2026-53796,
+  CVE-2026-53797, CVE-2026-53799, CVE-2026-53801, CVE-2026-53802,
+  CVE-2026-53803, CVE-2026-70452, CVE-2026-70453, CVE-2026-70456,
+  CVE-2026-70458, CVE-2026-70460, CVE-2026-70461, CVE-2026-70462,
+  CVE-2026-70463, CVE-2026-70464 and CVE-2026-119741
+- Confine the --remove-source-files re-stat and unlink to the file's parent
+  directory (CVE-2026-53800), backported from rsync 3.5.0
+- Bound parent_ndx by dir_flist->used so a crafted first incremental file
+  list cannot make the daemon read an unset dir_flist entry
+  (CVE-2026-70459), backported from rsync 3.5.0
+
+* Thu Nov 12 2026 Michal Ruprich <mruprich@redhat.com> - 3.1.3-30
+- Making it possible to run new python unit tests
+- Resolves: RHEL-300050
+
+* Tue Nov 03 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 3.1.3-29
+- DoS via crafted checksums during delta transfer (CVE-2026-119741)
+- Resolves: RHEL-300050
+
+* Tue Sep 22 2026 Michal Ruprich <mruprich@redhat.com> - 3.1.3-28
+- Resolves: RHEL-256903 - Fix latest CVEs in rsync in RHEL8
+- Fixing a regression introduced with the security patches
+
+* Mon Jun 15 2026 Michal Ruprich <mruprich@redhat.com> - 3.1.3-27
+- Integer overflow in compressed-token decoding (CVE-2026-43618)
+- Resolves: RHEL-174951
+
+* Thu May 28 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 3.1.3-26
+- Resolves: RHEL-174950 - CVE-2026-29518 - TOCTOU symlink race in
+  non-chrooted daemon modules
+
 * Wed May 20 2026 Jason Rodriguez <jrodriguez@ciq.com> - 3.1.3-19.1
 - Fix CVE-2026-43620
 - Fix CVE-2025-10158
@@ -190,8 +260,29 @@ chmod -x support/*
 - Fix CVE-2026-43619
 - Fix CVE-2026-41035
 
+* Tue May 05 2026 Michal Ruprich <mruprich@redhat.com> - 3.1.3-25
+- Resolves: RHEL-169141 - CVE-2026-41035 - Use-after-free vulnerability in extended attribute handling
+
+* Wed Mar 11 2026 Michal Ruprich <mruprich@redhat.com> - 3.1.3-24
+- Resolves: RHEL-152887 - CVE-2025-10158 - Out of bounds array access via negative index
+
 * Mon Oct 13 2025 Pratham Patel <ppatel@ciq.com> - 3.1.3-19.5
 - Fix CVE-2016-9840
+
+* Wed May 28 2025 Michal Ruprich <mruprich@redhat.com> - 3.1.3-23
+- Resolves: RHEL-52004 - Slowness in rsync due to extra validation steps
+
+* Mon May 26 2025 Michal Ruprich <mruprich@redhat.com> - 3.1.3-22
+- Resolves: RHEL-91519 - Improper Pointer Arithmetic in pcl
+
+* Tue Feb 04 2025 Michal Ruprich <mruprich@redhat.com> - 3.1.3-21
+- Resolves: RHEL-70207 - Path traversal vulnerability in rsync
+
+* Mon Feb 03 2025 Michal Ruprich <mruprich@redhat.com> - 3.1.3-20
+- Resolves: RHEL-70207 - Path traversal vulnerability in rsync
+- Resolves: RHEL-70209 - --safe-links option bypass leads to path traversal
+- Resolves: RHEL-72502 - Race Condition in rsync Handling Symbolic Links
+- Resolves: RHEL-70157 - Info Leak via Uninitialized Stack Contents
 
 * Thu Jan 16 2025 Jonathan Dieter <jdieter@ciq.com> - 3.1.3-19.4
 - Fix use-after-free in generator.c (Upstream PR #706)
@@ -730,7 +821,7 @@ chmod -x support/*
 * Wed Apr 07 1999 Bill Nottingham <notting@redhat.com>
 - update to 2.3.1.
 
-* Sun Mar 21 1999 Cristian Gafton <gafton@redhat.com>
+* Sun Mar 21 1999 Cristian Gafton <gafton@redhat.com> 
 - auto rebuild in the new build environment (release 2)
 
 * Tue Mar 16 1999 Jeff Johnson <jbj@redhat.com>
@@ -755,7 +846,7 @@ chmod -x support/*
 * Mon Aug 25 1997 John A. Martin <jam@jamux.com>
 - Built 1.6.3-2 after finding no rsync-1.6.3-1.src.rpm although there
   was an ftp://ftp.redhat.com/pub/contrib/alpha/rsync-1.6.3-1.alpha.rpm
-  showing no packager nor signature but giving
+  showing no packager nor signature but giving 
   "Source RPM: rsync-1.6.3-1.src.rpm".
 - Changes from 1.6.2-1 packaging: added '$RPM_OPT_FLAGS' to make, strip
   to '%%build', removed '%%prefix'.

@@ -1,0 +1,23 @@
+From: Jeff Uphoff <juphoff@ciq.com>
+Date: Wed, 2 Dec 2026 02:30:00 +0000
+Subject: [PATCH] syscall: drop the unused <linux/openat2.h> include
+
+The CVE-2026-29518 backport added <linux/openat2.h> for an openat2()
+RESOLVE_BENEATH resolver; the later upstream change in the security
+backport set ("syscall: replace the openat2 resolver with the held-dirfd
+walk") removed every use of it, leaving only the include.  The LTS 8.6
+build root's kernel-headers (4.18.0-372) do not ship that header, so the
+include alone breaks the build.  No code references openat2, struct
+open_how or RESOLVE_* any more, so removing the include changes nothing
+at run time.
+---
+--- a/syscall.c
++++ b/syscall.c
+@@ -35,7 +35,6 @@
+ 
+ #ifdef __linux__
+ #include <sys/syscall.h>
+-#include <linux/openat2.h>
+ #endif
+ 
+ extern int dry_run;

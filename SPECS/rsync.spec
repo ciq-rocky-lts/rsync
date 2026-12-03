@@ -8,7 +8,7 @@
 Summary: A program for synchronizing files over a network
 Name: rsync
 Version: 3.1.2
-Release:        16%{?prerelease}.1%{?dist}
+Release:        16%{?prerelease}.2%{?dist}
 Group: Applications/Internet
 URL: http://rsync.samba.org/
 
@@ -19,7 +19,11 @@ Source3: rsyncd.service
 Source4: rsyncd.conf
 Source5: rsyncd.sysconfig
 Source6: rsyncd@.service
+# Red Hat/Rocky rsync-3.1.3-30.el8_10 security patch set, adapted to 3.1.2 (see README in the tarball)
+Source7: rsync-3.1.2-security-patches.tar.gz
 BuildRequires: libacl-devel, libattr-devel, autoconf, popt-devel, zlib-devel, systemd-units
+# Python tests in the testsuite (hash_search regressions)
+BuildRequires: python3
 Requires: zlib
 Requires(post): systemd-units
 Requires(preun): systemd-units
@@ -39,7 +43,6 @@ Patch10: rsync-3.1.2-filtering-rules.patch
 Patch11: rsync-3.1.2-cve-2018-25032.patch
 Patch12: rsync-3.1.2-cve-2022-37434.patch
 Patch13: rsync-3.1.2-cve-2024-12085.patch
-Patch14: rsync-3.1.2-cve-2024-12086.patch
 Patch15: rsync-3.1.2-cve-2024-12087.patch
 Patch16: rsync-3.1.2-cve-2024-12088.patch
 Patch17: rsync-3.1.2-cve-2024-12747.patch
@@ -47,18 +50,28 @@ Patch18: rsync-3.1.2-fix-h-flag.patch
 Patch19: rsync-3.1.2-fix-use-after-free.patch
 # CVE-2025-10158 — upstream backport
 Patch20: rsync-3.1.3-cve-2025-10158.patch
-# CVE-2026-43620 — upstream backport
-Patch21: rsync-3.1.3-cve-2026-43620.patch
-# CVE-2026-45232 — upstream backport
-Patch22: rsync-3.1.3-cve-2026-45232.patch
 # CVE-2026-41035 — upstream backport
 Patch23: rsync-3.1.2-cve-2026-41035.patch
-# CVE-2026-43618 — upstream backport
-Patch24: rsync-3.1.2-cve-2026-43618.patch
-# CVE-2026-29518 — upstream backport
-Patch25: rsync-3.1.2-cve-2026-29518.patch
-# CVE-2026-43619 — upstream backport
-Patch26: rsync-3.1.2-cve-2026-43619.patch
+# Upstream rsync 3.1.3 fixes
+Patch27: rsync-3.1.2-cve-2017-16548.patch
+Patch28: rsync-3.1.2-cve-2017-17434.patch
+Patch29: rsync-3.1.2-cve-2018-5764.patch
+# Red Hat rsync-3.1.3-30.el8_10 patches
+Patch30: rsync-3.1.3-cve-2025-4638.patch
+Patch31: rsync-3.1.3-trust-sender.patch
+# Red Hat's CVE-2026-29518 fix, adapted to 3.1.2
+Patch32: rsync-3.1.2-fix-cve-2026-29518.patch
+Patch33: rsync-3.1.3-fix-cve-2026-29518-regressions.patch
+Patch34: rsync-3.1.3-fix-cve-2026-43618.patch
+Patch35: rsync-3.1.3-o_path-dir-traversal.patch
+Patch36: rsync-3.1.3-fix-cve-2026-119741.patch
+Patch37: rsync-3.1.3-runtests-python.patch
+# CIQ backports from rsync 3.5.0 (as in CIQ LTS 8.6 rsync-3.1.3-30.1)
+Patch38: rsync-3.1.3-cve-2026-53800.patch
+Patch39: rsync-3.1.3-cve-2026-70459.patch
+# EL7/EL8 kernel headers lack linux/openat2.h
+Patch40: rsync-3.1.3-no-openat2-header.patch
+Patch41: rsync-3.1.2-cve-2026-70463.patch
 
 %description
 Rsync uses a reliable algorithm to bring remote and host files into
@@ -100,19 +113,36 @@ patch -p1 -i patches/copy-devices.diff
 %patch11 -p1 -b .cve-2018-25032
 %patch12 -p1 -b .cve-2022-37434
 %patch13 -p1 -b .cve-2024-12085
-%patch14 -p1 -b .cve-2024-12086
 %patch15 -p1 -b .cve-2024-12087
 %patch16 -p1 -b .cve-2024-12088
 %patch17 -p1 -b .cve-2024-12747
 %patch18 -p1 -b .fix-h-flag
 %patch19 -p1 -b .fix-use-after-free
+%patch27 -p1 -b .cve-2017-16548
+%patch28 -p1 -b .cve-2017-17434
+%patch29 -p1 -b .cve-2018-5764
+%patch30 -p1 -b .cve-2025-4638
+%patch31 -p1 -b .trust-sender
 %patch20 -p1 -b .cve-2025-10158
-%patch21 -p1 -b .cve-2026-43620
-%patch22 -p1 -b .cve-2026-45232
 %patch23 -p1 -b .cve-2026-41035
-%patch24 -p1 -b .cve-2026-43618
-%patch25 -p1 -b .cve-2026-29518
-%patch26 -p1 -b .cve-2026-43619
+%patch32 -p1 -b .cve-2026-29518
+%patch33 -p1 -b .cve-2026-29518-regressions
+%patch34 -p1 -b .cve-2026-43618
+
+# Applying the security patches on top of the previous patches
+tar xf %{SOURCE7}
+for patchfile in security-patches/*.patch; do
+  patch -p1 -i $patchfile
+done
+rm -rf security-patches
+
+%patch35 -p1 -b .o_path
+%patch36 -p1 -b .cve-2026-119741
+%patch37 -p1 -b .runtests-python
+%patch38 -p1 -b .cve-2026-53800
+%patch39 -p1 -b .cve-2026-70459
+%patch40 -p1 -b .no-openat2-header
+%patch41 -p1 -b .cve-2026-70463
 
 %build
 rm -fr autom4te.cache
@@ -164,6 +194,27 @@ rm -rf $RPM_BUILD_ROOT
 %systemd_postun_with_restart rsyncd.service
 
 %changelog
+* Wed Dec 02 2026 Jeff Uphoff <juphoff@ciq.com> - 3.1.2-16.2
+- Apply the Red Hat/Rocky Linux rsync-3.1.3-30.el8_10 security fixes, adapted
+  to 3.1.2 (security patch set, bundled zlib fix, regression fixes), which fix
+  CVE-2016-9840, CVE-2025-4638, CVE-2026-53783, CVE-2026-53784,
+  CVE-2026-53785, CVE-2026-53786, CVE-2026-53789, CVE-2026-53790,
+  CVE-2026-53792, CVE-2026-53793, CVE-2026-53795, CVE-2026-53796,
+  CVE-2026-53797, CVE-2026-53799, CVE-2026-53801, CVE-2026-53802,
+  CVE-2026-53803, CVE-2026-70452, CVE-2026-70453, CVE-2026-70456,
+  CVE-2026-70458, CVE-2026-70460, CVE-2026-70461, CVE-2026-70462,
+  CVE-2026-70464 and CVE-2026-119741
+- Backport upstream rsync 3.1.3 fixes for CVE-2017-16548, CVE-2017-17434 and
+  CVE-2018-5764
+- Confine the --remove-source-files re-stat and unlink to the file's parent
+  directory (CVE-2026-53800) and bound dir_flist parent indexes
+  (CVE-2026-70459), backported from rsync 3.5.0
+- Support the leading-comma (commas-only) form of "auth users" so a deny or
+  ro/rw rule naming a group with a space in its name is honoured
+  (CVE-2026-70463), backported from rsync 3.1.3 and 3.5.0
+- Replace earlier CIQ backports with Red Hat's forms of the same fixes, which
+  the security patch set builds on
+
 * Thu May 28 2026 Jason Rodriguez <jrodriguez@ciq.com> - 3.1.2-16.1
 - Fix CVE-2025-10158
 - Fix CVE-2026-43620
